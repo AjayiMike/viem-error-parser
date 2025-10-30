@@ -98,11 +98,11 @@ describe("parseError", () => {
                 sender: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
             }
         );
-        // Manually override raw on cause to ensure signature path used
-        // (getContractError pulls signature from decodeErrorResult failure)
-        (error.cause as any).raw = data;
+
         const sig = data.slice(0, 10);
         expect(parseError(error)).toBe(sig);
+        // Now provide the ABI to recover the error name
+        expect(parseError(error, { abi: customAbi })).toBe("AccessDeniedError");
     });
 
     test("zero data", () => {
