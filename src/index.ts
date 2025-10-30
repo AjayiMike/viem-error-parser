@@ -1,8 +1,10 @@
 import {
+    Abi,
     BaseError,
     ContractFunctionExecutionError,
     ContractFunctionRevertedError,
     ContractFunctionZeroDataError,
+    decodeErrorResult,
     ExecutionRevertedError,
     Hex,
 } from "viem";
@@ -13,7 +15,7 @@ import {
  * Prioritizes Solidity revert reasons and custom error names. Falls back to
  * contextual short messages for other error types.
  */
-export function parseError(error: unknown): string {
+export function parseError(error: unknown, options?: { abi?: Abi }): string {
     // If not a viem BaseError, do a best-effort extraction.
     if (!(error instanceof BaseError)) {
         if (isString(error)) return error;
@@ -25,7 +27,7 @@ export function parseError(error: unknown): string {
     // If the top-level is a ContractFunctionExecutionError, inspect its cause first.
     if (error instanceof ContractFunctionExecutionError) {
         const cause = error.cause;
-        const message = extractFromKnownCauses(cause);
+        const message = extractFromKnownCauses(cause, options?.abi);
         if (message) return message;
     }
 
@@ -42,13 +44,21 @@ export function parseError(error: unknown): string {
             | string
             | undefined;
         const signature = reverted.signature as Hex | undefined;
-        return (
-            reason ||
-            errorName ||
-            signature ||
-            reverted.shortMessage ||
-            "Reverted"
-        );
+        if (reason) return reason;
+        if (errorName) return errorName;
+
+        // If the developer provided an ABI that may contain the error, try to decode now.
+        if (options?.abi && reverted.raw && reverted.raw !== "0x") {
+            try {
+                const decoded = decodeErrorResult({
+                    abi: options.abi as any,
+                    data: reverted.raw,
+                });
+                return decoded.errorName;
+            } catch {}
+        }
+
+        return signature || reverted.shortMessage || "Reverted";
     }
 
     // Execution reverted (without ABI-decoded reason).
@@ -67,7 +77,7 @@ export function parseError(error: unknown): string {
     return error.shortMessage || "An unknown error occurred. Please try again.";
 }
 
-function extractFromKnownCauses(cause: unknown): string | undefined {
+function extractFromKnownCauses(cause: unknown, abi?: Abi): string | undefined {
     if (!(cause instanceof BaseError)) return undefined;
 
     if (cause instanceof ContractFunctionRevertedError) {
@@ -76,10 +86,20 @@ function extractFromKnownCauses(cause: unknown): string | undefined {
                 ? cause.reason
                 : undefined;
         const errorName = (cause.data as any)?.errorName as string | undefined;
-        const errorArgs = (cause.data as any)?.args as any[] | undefined;
         const signature = cause.signature as Hex | undefined;
 
-        return reason || errorName || signature || cause.shortMessage;
+        if (reason) return reason;
+        if (errorName) return errorName;
+        if (abi && (cause as any).raw && (cause as any).raw !== "0x") {
+            try {
+                const decoded = decodeErrorResult({
+                    abi: abi,
+                    data: (cause as any).raw,
+                });
+                return decoded.errorName;
+            } catch {}
+        }
+        return signature || cause.shortMessage;
     }
 
     if (cause instanceof ExecutionRevertedError) return cause.shortMessage;
