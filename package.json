@@ -1,0 +1,43 @@
+{
+    "name": "viem-error-parser",
+    "version": "0.1.0-beta",
+    "description": "Extract human-readable error messages from viem contract errors",
+    "main": "./dist/index.js ",
+    "module": "./dist/index.mjs",
+    "types": "./dist/index.d.ts",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/AjayiMike/viem-error-parser.git"
+    },
+    "homepage": "https://github.com/AjayiMike/viem-error-parser",
+    "bugs": {
+        "url": "https://github.com/AjayiMike/viem-error-parser/issues"
+    },
+    "scripts": {
+        "build": "tsup",
+        "test": "vitest run",
+        "dev": "vitest",
+        "preview": "pnpm build && node dist/index.js"
+    },
+    "keywords": [
+        "viem",
+        "viem error",
+        "smart contract error",
+        "error",
+        "ethereum",
+        "web3"
+    ],
+    "author": "AjayiMike",
+    "packageManager": "pnpm@10.16.1",
+    "devDependencies": {
+        "@types/node": "^24.9.2",
+        "tsup": "^8.5.0",
+        "typescript": "^5.9.3",
+        "viem": "^2.38.5",
+        "vitest": "^4.0.5"
+    },
+    "peerDependencies": {
+        "viem": "^2.0.0"
+    }
+}
