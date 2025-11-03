@@ -1,7 +1,8 @@
 {
     "name": "viem-error-parser",
     "version": "0.1.0-beta",
-    "description": "Extract human-readable error messages from viem contract errors",
+    "type": "module",
+    "description": "Extract human-readable error messages from viem contract call errors",
     "main": "./dist/index.js ",
     "module": "./dist/index.mjs",
     "types": "./dist/index.d.ts",
@@ -16,9 +17,11 @@
     },
     "scripts": {
         "build": "tsup",
-        "test": "vitest run",
-        "dev": "vitest",
-        "preview": "pnpm build && node dist/index.js"
+        "test": "hardhat test",
+        "preview": "pnpm build && node dist/index.js",
+        "hardhat": "hardhat",
+        "node": "hardhat node",
+        "compile": "hardhat compile"
     },
     "keywords": [
         "viem",
@@ -31,11 +34,17 @@
     "author": "AjayiMike",
     "packageManager": "pnpm@10.16.1",
     "devDependencies": {
+        "@nomicfoundation/hardhat-toolbox-viem": "^5.0.0",
+        "@nomicfoundation/hardhat-viem": "^3.0.0",
+        "@types/chai": "^4.3.14",
+        "@types/mocha": "^10.0.10",
         "@types/node": "^24.9.2",
+        "chai": "^4.3.10",
+        "hardhat": "^3.0.10",
+        "ts-node": "^10.9.2",
         "tsup": "^8.5.0",
         "typescript": "^5.9.3",
-        "viem": "^2.38.5",
-        "vitest": "^4.0.5"
+        "viem": "^2.38.5"
     },
     "peerDependencies": {
         "viem": "^2.0.0"
