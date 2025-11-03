@@ -167,6 +167,31 @@ function parseError(error: unknown, options?: ParseErrorOptions): ParsedError {
         });
     }
 
+    // 4b. Raw revert data present somewhere in the chain (eg. CallExecutionError)
+    const rawWithData = (error as any).walk((e: any) => {
+        const d = (e?.data ?? e?.cause?.data) as any;
+        const hex = typeof d === "string" ? d : d?.data;
+        return typeof hex === "string" && hex.startsWith("0x");
+    }) as any;
+    if (rawWithData) {
+        const d = (rawWithData.data ?? rawWithData.cause?.data) as any;
+        const hex = (typeof d === "string" ? d : d?.data) as Hex | undefined;
+        if (hex) return parseFromRevertData(hex, options);
+    }
+
+    // 4c. Some providers include revert data only inside `details` string
+    const withDetails = (error as any).walk(
+        (e: any) =>
+            typeof e?.details === "string" &&
+            e.details.includes("return data: 0x")
+    ) as any;
+    if (withDetails?.details) {
+        const m = /return data:\s*(0x[0-9a-fA-F]+)/.exec(
+            withDetails.details as string
+        );
+        if (m?.[1]) return parseFromRevertData(m[1] as Hex, options);
+    }
+
     // 5. Transaction errors
     const transactionError = checkTransactionErrors(error);
     if (transactionError) return transactionError;
@@ -750,6 +775,95 @@ function parseExecutionRevertedError(
         args: [],
         originalError: error,
     });
+}
+
+/**
+ * Parse using raw revert data when viem didn't build a ContractFunctionRevertedError
+ */
+function parseFromRevertData(
+    rawData: Hex,
+    options?: ParseErrorOptions
+): ParsedError {
+    const selector =
+        rawData && rawData !== "0x" ? (rawData.slice(0, 10) as Hex) : null;
+
+    // Try base standard errors first
+    const baseErrorsAbi: Abi = [
+        {
+            type: "error",
+            name: "Error",
+            inputs: [{ name: "message", type: "string" }],
+        } as any,
+        {
+            type: "error",
+            name: "Panic",
+            inputs: [{ name: "code", type: "uint256" }],
+        } as any,
+    ];
+
+    let errorName: string | undefined;
+    let args: readonly unknown[] | undefined;
+    let signatureString: string | null = null;
+
+    try {
+        const decoded = decodeErrorResult({
+            abi: baseErrorsAbi as any,
+            data: rawData,
+        });
+        errorName = decoded.errorName;
+        args = decoded.args;
+        if (decoded.abiItem) {
+            signatureString = formatAbiItem(decoded.abiItem as any, {
+                includeName: true,
+            });
+        }
+    } catch {}
+
+    if (!errorName && options?.abi && rawData && rawData !== "0x") {
+        for (const abi of options.abi) {
+            try {
+                const decoded = decodeErrorResult({
+                    abi: abi as any,
+                    data: rawData,
+                });
+                errorName = decoded.errorName;
+                args = decoded.args;
+                if (decoded.abiItem) {
+                    signatureString = formatAbiItem(decoded.abiItem as any, {
+                        includeName: true,
+                    });
+                }
+                break;
+            } catch {}
+        }
+    }
+
+    let type: ParsedErrorType = ParsedErrorType.UnknownError;
+    let reason: string | null = null;
+
+    if (errorName === "Error") {
+        type = ParsedErrorType.RevertError;
+        reason = (args?.[0] as string) ?? null;
+        signatureString = signatureString || "Error(string)";
+    } else if (errorName) {
+        type = ParsedErrorType.CustomError;
+    } else if (rawData === "0x") {
+        type = ParsedErrorType.EmptyError;
+    } else {
+        type = ParsedErrorType.UnknownError;
+    }
+
+    return {
+        type,
+        name: errorName ?? (selector ? `Unknown[${selector}]` : null),
+        reason,
+        shortMessage: null,
+        selector,
+        args: args ?? (errorName ? [] : null),
+        signature: signatureString,
+        data: rawData || null,
+        originalError: rawData,
+    };
 }
 
 // ============================================================================
